@@ -118,7 +118,7 @@ class MockChannel(Mock):
 
 class Session:
     """
-    A mock remote session of a single connection and 1 or more command execs.
+    A mock remote session of one connection and zero or more command execs.
 
     Allows quick configuration of expected remote state, and also helps
     generate the necessary test mocks used by `MockRemote` itself. Only useful
@@ -139,7 +139,8 @@ class Session:
 
     :param commands:
         Iterable of `.Command` objects, used when mocking nontrivial sessions
-        involving >1 command execution per host. Default: ``None``.
+        involving >1 command execution per host. Default: ``None``. An empty
+        iterable expects no commands, for example in a transfer-only session.
 
         .. note::
             Giving ``cmd``, ``out`` etc alongside explicit ``commands`` is not
@@ -156,6 +157,8 @@ class Session:
     .. versionadded:: 2.1
     .. versionchanged:: 3.2
         Added the ``enable_sftp`` and ``transfers`` parameters.
+    .. versionchanged:: 3.2.4
+        An explicitly empty ``commands`` iterable expects no command execution.
     """
 
     def __init__(
@@ -204,7 +207,7 @@ class Session:
             if waits is not None:
                 kwargs["waits"] = waits
             self.commands = [Command(**kwargs)]
-        if not self.commands:
+        if self.commands is None:
             self.commands = [Command()]
         self._enable_sftp = enable_sftp
         self.transfers = transfers
@@ -393,12 +396,17 @@ class MockRemote:
         """
         Convenience method for creating & 'expect'ing a single `Session`.
 
-        Returns the single `MockChannel` yielded by that Session.
+        Returns the single `MockChannel` yielded by that Session, or ``None``
+        when the session expects no commands.
 
         .. versionadded:: 2.1
+        .. versionchanged:: 3.2.4
+            Returns ``None`` for sessions with no commands.
         """
         kwargs.setdefault("enable_sftp", self._enable_sftp)
-        return self.expect_sessions(Session(*args, **kwargs))[0]
+        channels = self.expect_sessions(Session(*args, **kwargs))
+        # Sessions expecting zero commands yield no channels.
+        return channels[0] if channels else None
 
     def expect_sessions(self, *sessions):
         """

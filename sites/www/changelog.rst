@@ -13,6 +13,10 @@ Changelog
     names in this paragraph to visit their changelogs and see what you might get
     if you upgrade your dependencies.
 
+- :bug:`2304` Allow explicitly empty command expectations in
+  `~fabric.testing.base.Session` and `~fabric.testing.base.MockRemote`, so
+  transfer-only sessions do not require a command execution. Thanks to GitHub user
+  satwell for the report and Anish Pentyala for the patch.
 - :release:`3.2.3 <2026-04-05>`
 - :support:`- backported` Tweak packaging metadata to reflect that Invoke 3.0
   has a backwards incompatible API change that we can't use yet.

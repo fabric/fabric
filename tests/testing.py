@@ -86,6 +86,23 @@ class MockRemote_:
                 cxn.run("rm file")
                 cxn.put("whatevs")
 
+        def allows_sessions_with_no_commands(self):
+            # Regression test for #2304: an explicitly empty `commands` list
+            # means "expect no commands", eg for transfer-only sessions.
+            with MockRemote(enable_sftp=True) as mr:
+                channel = mr.expect(
+                    commands=[],
+                    transfers=[
+                        dict(
+                            method="put",
+                            localpath="/local/whatevs",
+                            remotepath="/remote/whatevs",
+                        )
+                    ],
+                )
+                assert channel is None
+                Connection(host="host").put("whatevs")
+
         def safety_checks_work(self):
             with raises(AssertionError, match=r"put(.*whatevs)"):
                 with MockRemote(enable_sftp=True) as mr:
