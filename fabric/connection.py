@@ -701,7 +701,7 @@ class Connection(Context):
         # someone wanted to piggyback on it for other same-interpreter socket
         # needs...
         # TODO: and the inverse? allow users to supply their own socket/like
-        # object they got via $WHEREEVER?
+        # object they got via $WHEREVER?
         # TODO: how best to expose timeout param? reuse general connection
         # timeout from config?
         return self.gateway.transport.open_channel(
