@@ -130,7 +130,7 @@ class Transfer:
         is_file_like = hasattr(local, "write") and callable(local.write)
         remote_filename = posixpath.basename(remote)
         if not local:
-            local = remote_filename
+            local = "{basename}"
         # Path-driven local downloads need interpolation, abspath'ing &
         # directory creation
         if not is_file_like:
