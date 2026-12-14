@@ -1192,6 +1192,25 @@ class Connection_:
             second = cxn.sftp()
             assert second is sentinel1, err.format(second)
 
+        def recreates_client_after_close(self, client):
+            "opens a fresh SFTP client when the memoized one was closed"
+            open_client = Mock(name="open_sftp")
+            open_client.sock = Mock(closed=False)
+            closed_client = Mock(name="closed_sftp")
+            closed_client.sock = Mock(closed=True)
+            fresh_client = Mock(name="fresh_sftp")
+            fresh_client.sock = Mock(closed=False)
+            client.open_sftp.side_effect = [open_client, fresh_client]
+            cxn = Connection("host")
+
+            first = cxn.sftp()
+            assert first is open_client
+            # Caller closed the client without Connection.close
+            cxn._sftp = closed_client
+            second = cxn.sftp()
+            assert second is fresh_client
+            assert client.open_sftp.call_count == 2
+
     class get:
         @patch("fabric.connection.Transfer")
         def calls_Transfer_get(self, Transfer):
