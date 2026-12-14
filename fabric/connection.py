@@ -886,9 +886,17 @@ class Connection(Context):
         and state (such as that managed by
         `~paramiko.sftp_client.SFTPClient.chdir`) will be preserved.
 
+        If the memoized client has been closed (for example via
+        `~paramiko.sftp_client.SFTPClient.close`), a fresh client is opened
+        instead of returning the dead handle.
+
         .. versionadded:: 2.0
         """
-        if self._sftp is None:
+        # Recreate when missing or when the caller closed the previous client
+        # (#2367). Prefer sock.closed over guessing via failed operations.
+        if self._sftp is None or getattr(
+            getattr(self._sftp, "sock", None), "closed", False
+        ):
             self._sftp = self.client.open_sftp()
         return self._sftp
 
