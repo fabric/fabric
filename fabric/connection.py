@@ -893,10 +893,10 @@ class Connection(Context):
         .. versionadded:: 2.0
         """
         # Recreate when missing or when the caller closed the previous client
-        # (#2367). Prefer sock.closed over guessing via failed operations.
-        if self._sftp is None or getattr(
-            getattr(self._sftp, "sock", None), "closed", False
-        ):
+        # (#2367). Require closed is True so MagicMock auto-attrs do not look
+        # like a closed Channel (they are truthy but not bool True).
+        sock = getattr(self._sftp, "sock", None) if self._sftp else None
+        if self._sftp is None or getattr(sock, "closed", False) is True:
             self._sftp = self.client.open_sftp()
         return self._sftp
 
