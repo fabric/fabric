@@ -1205,7 +1205,7 @@ class Connection_:
 
             first = cxn.sftp()
             assert first is open_client
-            # Simulate caller closing the client without going through Connection.close
+            # Caller closed the client without Connection.close
             cxn._sftp = closed_client
             second = cxn.sftp()
             assert second is fresh_client
