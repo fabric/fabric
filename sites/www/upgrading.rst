@@ -174,7 +174,9 @@ described above) are listed below.
         subtree, whereas in v1 it was possible for the ambiguous ``timeout``
         setting -- see below -- to work for either connect OR command timeouts.
     * - ``forward_agent``
-      - Config: ``connect_kwargs.forward_agent``.
+      - Config: ``forward_agent``, or pass ``forward_agent`` directly to
+        ``Connection``. The separate ``connect_kwargs.allow_agent`` option
+        controls whether Paramiko looks for keys in the local SSH agent.
     * - ``gateway``
       - Config: ``gateway``.
     * - ``host_string``
