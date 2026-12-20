@@ -501,6 +501,33 @@ class Connection_:
                 )
                 assert cxn.connect_kwargs == {"origin": "kwarg"}
 
+            def does_not_mutate_or_share_caller_dict(self):
+                # Reusing one dict across connections (as Group does when
+                # forwarding kwargs) must not accumulate merged
+                # key_filename entries into it.
+                c = Config(
+                    overrides={
+                        "connect_kwargs": {"key_filename": ["config.key"]}
+                    }
+                )
+                kwargs = {"key_filename": "kwarg.key"}
+                for host in ("host1", "host2", "host3"):
+                    cxn = Connection(host, config=c, connect_kwargs=kwargs)
+                    assert cxn.connect_kwargs == {
+                        "key_filename": ["config.key", "kwarg.key"]
+                    }
+                assert kwargs == {"key_filename": "kwarg.key"}
+
+            def does_not_share_config_dict(self):
+                c = Config(
+                    overrides={"connect_kwargs": {"origin": "config"}}
+                )
+                cxn = Connection("host", config=c)
+                cxn.connect_kwargs["origin"] = "mutated"
+                assert dict(c.connect_kwargs) == {"origin": "config"}
+                other = Connection("host2", config=c)
+                assert other.connect_kwargs == {"origin": "config"}
+
         class inline_ssh_env:
             def defaults_to_config_value(self):
                 assert Connection("host").inline_ssh_env is True

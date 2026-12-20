@@ -487,8 +487,11 @@ class Connection(Context):
         config_keys = config_kwargs.get("key_filename", [])
         ssh_config_keys = self.ssh_config.get("identityfile", [])
 
-        # Default data: constructor if given, config otherwise
-        final_kwargs = constructor_kwargs or config_kwargs
+        # Default data: constructor if given, config otherwise.
+        # Copy it: the merged key_filename below must not mutate (or be
+        # shared with) the caller's dict or the config's dict, or reusing
+        # one dict across connections accumulates duplicate entries.
+        final_kwargs = dict(constructor_kwargs or config_kwargs)
 
         # Key filename: merge, in order, config (which includes CLI flags),
         # then constructor kwargs, and finally SSH config file data.
