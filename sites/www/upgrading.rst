@@ -1505,6 +1505,11 @@ subsequent calls to ``@task``::
 .. note::
     This is an area under active development, so feedback is welcomed.
 
+.. note::
+    Host names are not configurable via Fabric's configuration files; see
+    :ref:`default-hosts` for how to set up a default host list (and why a
+    ``default.host`` config key has no effect).
+
 .. TODO:
     - pre-task example
     - true baked-in default example (requires some sort of config hook)
