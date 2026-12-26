@@ -90,6 +90,49 @@ While advanced use cases may need to take matters into their own hands, you can
 go reasonably far with the core :option:`--hosts` flag, which specifies one or
 more hosts the given task(s) should execute against.
 
+.. _default-hosts:
+
+Configuring a default host
+
+Host names are not part of Fabric's configuration files (``fabric.yaml``,
+``fabric.py``, etc.) - there is no ``host`` or ``default.host`` setting.
+Connection settings such as ``user`` and ``port`` may live in configuration,
+but the target host must be supplied either at runtime via :option:`--hosts`
+or on the task itself via the ``hosts`` argument to `@task <fabric.tasks.task>`.
+
+For example, to make ``fab my_task`` run against a default host without
+passing ``-H`` every time::
+
+    from fabric import task
+
+    my_hosts = ["user@host"]
+
+    @task(hosts=my_hosts)
+    def my_task(c):
+        c.run("hostname")
+
+To keep tasks shareable across projects, the default can come from the
+environment or from project-local code rather than being hardcoded into each
+task::
+
+    import os
+
+    from fabric import task
+
+    my_hosts = os.environ.get("MY_HOST", "user@host").split(",")
+
+    @task(hosts=my_hosts)
+    def my_task(c):
+        c.run("hostname")
+
+As noted under :ref:`runtime-hosts`, an explicit :option:`--hosts` value still
+overrides the task-level default.
+
+.. note::
+    For one-off or library-style use against a single host, you can also skip
+    host lists entirely and instantiate a `~fabric.connection.Connection`
+    directly, e.g. ``Connection("user@host").run("hostname")``.
+
 By default, execution is a serial process: for each task on the command line,
 run it once for each host given to :option:`--hosts`. Imagine tasks that simply
 print ``Running <task name> on <host>!``::
