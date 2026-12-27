@@ -189,6 +189,14 @@ class Remote_:
             r.run(CMD, env={"PATH": "/opt/bin", "DEBUG": "1"})
             assert not chan.update_environment.called
 
+        def quotes_inline_env_values(self, remote):
+            chan = remote.expect(
+                cmd="export 'BAR=x y' 'FOO=a&b' && {}".format(CMD)
+            )
+            r = Remote(context=_Connection("host"), inline_env=True)
+            r.run(CMD, env={"FOO": "a&b", "BAR": "x y"})
+            assert not chan.update_environment.called
+
     def send_start_message_sends_exec_command(self):
         runner = Remote(context=None)
         runner.channel = Mock()

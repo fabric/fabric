@@ -1,3 +1,4 @@
+import shlex
 import signal
 import threading
 
@@ -65,7 +66,7 @@ class Remote(Runner):
                 # TODO: switch to using a higher-level generic command
                 # prefixing functionality, when implemented.
                 parameters = " ".join(
-                    ["{}={}".format(k, v) for k, v in sorted(env.items())]
+                    [shlex.quote("{}={}".format(k, v)) for k, v in sorted(env.items())]
                 )
                 # NOTE: we can assume 'export' and '&&' relatively safely, as
                 # sshd always brings some shell into play, even if it's just
