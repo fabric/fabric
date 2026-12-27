@@ -1,3 +1,4 @@
+from io import BytesIO
 from unittest.mock import Mock, patch, call
 from pytest import mark, raises
 
@@ -297,3 +298,29 @@ class ThreadingGroup_:
         assert result == expected
         assert result.succeeded == expected
         assert result.failed == {}
+
+
+class SharedStreams_:
+    def serial_run_rewinds_in_stream_for_each_connection(self):
+        cxns = [Mock(name="host1"), Mock(name="host2")]
+        for cxn in cxns:
+            cxn.run.side_effect = lambda cmd, in_stream=None: in_stream.read()
+        g = SerialGroup.from_connections(cxns)
+        result = g.run("cat -", in_stream=BytesIO(b"hello\n"))
+        assert sorted(result.values()) == [b"hello\n", b"hello\n"]
+
+    def threading_run_gives_each_connection_the_full_in_stream(self):
+        cxns = [Mock(name="host1"), Mock(name="host2")]
+        for cxn in cxns:
+            cxn.run.side_effect = lambda cmd, in_stream=None: in_stream.read()
+        g = ThreadingGroup.from_connections(cxns)
+        result = g.run("cat -", in_stream=BytesIO(b"hello\n"))
+        assert sorted(result.values()) == [b"hello\n", b"hello\n"]
+
+    def threading_put_gives_each_connection_the_full_file(self):
+        cxns = [Mock(name="host1"), Mock(name="host2")]
+        for cxn in cxns:
+            cxn.put.side_effect = lambda local, remote=None: local.read()
+        g = ThreadingGroup.from_connections(cxns)
+        result = g.put(BytesIO(b"secret\n"), "remote/path")
+        assert sorted(result.values()) == [b"secret\n", b"secret\n"]
