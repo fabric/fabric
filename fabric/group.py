@@ -1,9 +1,55 @@
+from io import BytesIO, StringIO
 from queue import Queue
 
 from invoke.util import ExceptionHandlingThread
 
 from .connection import Connection
 from .exceptions import GroupException
+
+
+def _shared_stream(method, args, kwargs):
+    """
+    Return the stream argument every connection would otherwise share.
+
+    That is ``in_stream`` for ``run``/``sudo`` and the ``local`` file-like
+    object for ``put``. Returns ``(stream, slot)`` where ``slot`` says where
+    the stream lives, or ``(None, None)`` when there is no such argument.
+    """
+    if method in ("run", "sudo") and "in_stream" in kwargs:
+        return kwargs["in_stream"], ("kwargs", "in_stream")
+    if method == "put":
+        if args:
+            return args[0], ("args", 0)
+        if "local" in kwargs:
+            return kwargs["local"], ("kwargs", "local")
+    return None, None
+
+
+def _seekable_position(stream):
+    """Return the stream's current position, or None if it cannot rewind."""
+    if not all(
+        callable(getattr(stream, name, None))
+        for name in ("read", "seek", "tell")
+    ):
+        return None
+    try:
+        seekable = getattr(stream, "seekable", None)
+        if callable(seekable) and not seekable():
+            return None
+        return stream.tell()
+    except (OSError, ValueError):
+        return None
+
+
+def _with_stream(args, kwargs, slot, stream):
+    kind, key = slot
+    if kind == "args":
+        args = list(args)
+        args[key] = stream
+        return tuple(args), kwargs
+    kwargs = dict(kwargs)
+    kwargs[key] = stream
+    return args, kwargs
 
 
 class Group(list):
@@ -211,8 +257,14 @@ class SerialGroup(Group):
     def _do(self, method, *args, **kwargs):
         results = GroupResult()
         excepted = False
+        # A shared in_stream/file-like would be consumed by the first
+        # connection, leaving nothing for the rest; rewind it each time.
+        stream, _slot = _shared_stream(method, args, kwargs)
+        position = _seekable_position(stream)
         for cxn in self:
             try:
+                if position is not None:
+                    stream.seek(position)
                 results[cxn] = getattr(cxn, method)(*args, **kwargs)
             except Exception as e:
                 results[cxn] = e
@@ -239,15 +291,37 @@ class ThreadingGroup(Group):
         results = GroupResult()
         queue = Queue()
         threads = []
+        # Threads cannot share one stream: they would race on its position
+        # and split the contents between connections. Give each connection
+        # its own copy, read once from the stream's current position.
+        stream, slot = _shared_stream(method, args, kwargs)
+        position = _seekable_position(stream)
+        contents = None
+        if position is not None and len(self) > 1:
+            contents = stream.read()
+            stream.seek(position)
+            if not isinstance(contents, (bytes, str)):
+                contents = None
         for cxn in self:
+            cxn_args, cxn_kwargs = args, kwargs
+            if contents is not None:
+                copy = (
+                    BytesIO(contents)
+                    if isinstance(contents, bytes)
+                    else StringIO(contents)
+                )
+                name = getattr(stream, "name", None)
+                if name is not None:
+                    copy.name = name
+                cxn_args, cxn_kwargs = _with_stream(args, kwargs, slot, copy)
             thread = ExceptionHandlingThread(
                 target=thread_worker,
                 kwargs=dict(
                     cxn=cxn,
                     queue=queue,
                     method=method,
-                    args=args,
-                    kwargs=kwargs,
+                    args=cxn_args,
+                    kwargs=cxn_kwargs,
                 ),
             )
             threads.append(thread)
