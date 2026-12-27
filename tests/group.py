@@ -73,6 +73,17 @@ class Group_:
             for c in cxns:
                 c.close.assert_called_once_with()
 
+        def close_continues_after_a_connection_raises(self):
+            first, second = Mock(), Mock()
+            first.close.side_effect = OSError("connection lost")
+            group = Group.from_connections([first, second])
+
+            with raises(OSError, match="connection lost"):
+                group.close()
+
+            first.close.assert_called_once_with()
+            second.close.assert_called_once_with()
+
         def contextmanager_behavior_works_like_Connection(self):
             cxns = [Mock(name=x) for x in ("foo", "bar", "biz")]
             g = Group.from_connections(cxns)

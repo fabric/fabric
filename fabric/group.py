@@ -1,3 +1,4 @@
+from contextlib import ExitStack
 from queue import Queue
 
 from invoke.util import ExceptionHandlingThread
@@ -191,8 +192,9 @@ class Group(list):
 
         .. versionadded:: 2.4
         """
-        for cxn in self:
-            cxn.close()
+        with ExitStack() as stack:
+            for cxn in reversed(self):
+                stack.callback(cxn.close)
 
     def __enter__(self):
         return self
