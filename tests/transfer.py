@@ -229,6 +229,17 @@ class Transfer_:
                         fl=local, remotepath="/dir/path/sup.txt"
                     )
 
+                def keeps_remote_directory_for_absolute_name(self, sftp_objs):
+                    xfer, sftp = sftp_objs
+                    sftp.stat.return_value.st_mode = 0o41777
+                    local = StringIO("report")
+                    local.name = "/exports/daily/report.txt"
+                    result = xfer.put(local, remote="/incoming")
+                    assert result.remote == "/incoming/report.txt"
+                    sftp.putfo.assert_called_once_with(
+                        fl=local, remotepath=result.remote
+                    )
+
                 @raises(ValueError)
                 def no_name_attribute_raises_ValueError(self, sftp_objs):
                     xfer, sftp = sftp_objs
