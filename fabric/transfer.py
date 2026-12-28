@@ -220,7 +220,8 @@ class Transfer:
 
             .. note::
                 When ``local`` is a file-like object, ``remote`` is required
-                and must refer to a valid file path (not a directory).
+                and may refer to a directory if the object has a filename.
+                Only the basename is appended to the remote directory.
 
         :param bool preserve_mode:
             Whether to ``chmod`` the remote file so it matches the local file's
@@ -238,7 +239,8 @@ class Transfer:
         # Massage remote path
         orig_remote = remote
         if is_file_like:
-            local_base = getattr(local, "name", None)
+            name = getattr(local, "name", None)
+            local_base = os.path.basename(name) if isinstance(name, str) else None
         else:
             local_base = os.path.basename(local)
         if not remote:
