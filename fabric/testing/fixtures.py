@@ -8,9 +8,22 @@ fabric[pytest]``.
 The simplest way to get these fixtures loaded into your test suite so Pytest
 notices them is to import them into a ``conftest.py`` (`docs
 <http://pytest.readthedocs.io/en/latest/fixture.html#conftest-py-sharing-fixture-functions>`_).
-For example, if you intend to use the `remote` and `client` fixtures::
+For example, add the following to ``conftest.py`` to make the `connection`
+fixture available to your tests::
 
-    from fabric.testing.fixtures import client, remote
+    from fabric.testing.fixtures import connection
+
+Then request the fixture by name in ``test_show_kernel.py``::
+
+    def show_kernel(conn):
+        conn.run("uname -s", hide=True)
+
+    def test_show_kernel(connection):
+        show_kernel(connection)
+        connection.run.assert_called_once_with("uname -s", hide=True)
+
+The fixture replaces `.Connection.run` with a mock, so the test checks the
+command and its arguments without opening an SSH connection.
 
 .. versionadded:: 2.1
 """
