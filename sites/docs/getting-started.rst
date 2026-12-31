@@ -411,22 +411,24 @@ module called ``fabfile.py``::
 
 Not hard - all we did was copy our temporary task function into a file and slap
 a decorator on it. `~fabric.tasks.task` tells the CLI machinery to expose the
-task on the command line::
+task on the command line. By default, Invoke replaces underscores in task
+names with hyphens, so the Python function ``upload_and_unpack`` appears as
+``upload-and-unpack`` in the task list::
 
     $ fab --list
     Available tasks:
 
-      upload_and_unpack
+      upload-and-unpack
 
 Then, when ``fab`` actually invokes a task, it knows how to stitch together
 arguments controlling target servers, and run the task once per server. To run
 the task once on a single server::
 
-    $ fab -H web1 upload_and_unpack
+    $ fab -H web1 upload-and-unpack
 
 When this occurs, ``c`` inside the task is set, effectively, to
 ``Connection("web1")`` - as in earlier examples. Similarly, you can give more
 than one host, which runs the task multiple times, each time with a different
 `.Connection` instance handed in::
 
-    $ fab -H web1,web2,web3 upload_and_unpack
+    $ fab -H web1,web2,web3 upload-and-unpack
