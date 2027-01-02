@@ -1,3 +1,4 @@
+import threading
 from unittest.mock import Mock, patch, call
 from pytest import mark, raises
 
@@ -297,3 +298,55 @@ class ThreadingGroup_:
         assert result == expected
         assert result.succeeded == expected
         assert result.failed == {}
+
+    @patch("fabric.connection.SSHClient")
+    def opens_shared_gateway_once_across_threads(self, Client):
+        gw_client = Mock()
+        gw_transport = Mock(active=True)
+        gw_client.get_transport.return_value = gw_transport
+
+        host_clients = [Mock() for _ in range(3)]
+        for hc in host_clients:
+            hc.get_transport.return_value = Mock(active=True)
+
+        Client.side_effect = [gw_client] + host_clients
+
+        state_lock = threading.Lock()
+        all_arrived = threading.Event()
+        arrived = 0
+        active_gw_connects = 0
+        max_concurrent_gw = 0
+
+        def slow_gw_connect(**kwargs):
+            nonlocal active_gw_connects, max_concurrent_gw
+            with state_lock:
+                active_gw_connects += 1
+                max_concurrent_gw = max(max_concurrent_gw, active_gw_connects)
+            all_arrived.wait(timeout=2)
+            with state_lock:
+                active_gw_connects -= 1
+
+        gw_client.connect.side_effect = slow_gw_connect
+
+        gw = Connection("bastion")
+        orig_gw_open = gw.open
+
+        def tracked_gw_open():
+            nonlocal arrived
+            with state_lock:
+                arrived += 1
+                if arrived == 3:
+                    all_arrived.set()
+            return orig_gw_open()
+
+        gw.open = tracked_gw_open
+        group = ThreadingGroup("host1", "host2", "host3", gateway=gw)
+        for cxn in group:
+            cxn._run = Mock(return_value="ok")
+
+        results = group.run("hostname")
+
+        assert len(results) == 3
+        assert max_concurrent_gw == 1
+        assert gw_client.connect.call_count == 1
+        assert gw_transport.open_channel.call_count == 3

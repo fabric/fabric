@@ -1,7 +1,7 @@
 import socket
 from contextlib import contextmanager
 from io import StringIO
-from threading import Event
+from threading import Event, RLock
 
 from decorator import decorator
 from invoke import Context
@@ -140,6 +140,7 @@ class Connection(Context):
     transport = None
     _sftp = None
     _agent_handler = None
+    _open_lock = None
 
     @classmethod
     def from_v1(cls, env, **kwargs):
@@ -468,6 +469,7 @@ class Connection(Context):
         #: A convenience handle onto the return value of
         #: ``self.client.get_transport()`` (after connection time).
         self.transport = None
+        self._open_lock = RLock()
 
         if inline_ssh_env is None:
             inline_ssh_env = self.config.inline_ssh_env
@@ -616,6 +618,10 @@ class Connection(Context):
             Now returns the inner Paramiko connect call's return value instead
             of always returning the implicit ``None``.
         """
+        with self._open_lock:
+            return self._open()
+
+    def _open(self):
         # Short-circuit
         if self.is_connected:
             return
