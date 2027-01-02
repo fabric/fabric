@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from itertools import chain, repeat
 
 from io import StringIO
@@ -797,34 +798,27 @@ class Connection_:
 
             mock_client.connect.side_effect = slow_connect
             cxn = Connection("host")
-            errors = []
-
             t2_started = threading.Event()
 
             def worker(signal=None):
-                try:
-                    if signal is not None:
-                        signal.set()
-                    cxn.open()
-                except Exception as exc:
-                    errors.append(exc)
+                if signal is not None:
+                    signal.set()
+                cxn.open()
 
-            t1 = threading.Thread(target=worker)
-            t2 = threading.Thread(target=worker, args=(t2_started,))
-            t1.start()
+            pool = ThreadPoolExecutor(max_workers=2)
             try:
-                assert entered.wait(timeout=2)
-                t2.start()
-                assert t2_started.wait(timeout=2)
-                time.sleep(0.02)
+                f1 = pool.submit(worker)
+                try:
+                    assert entered.wait(timeout=2)
+                    f2 = pool.submit(worker, t2_started)
+                    assert t2_started.wait(timeout=2)
+                    time.sleep(0.02)
+                finally:
+                    release.set()
+                f1.result(timeout=5)
+                f2.result(timeout=5)
             finally:
-                release.set()
-            t1.join(timeout=5)
-            t2.join(timeout=5)
-
-            assert not t1.is_alive()
-            assert not t2.is_alive()
-            assert errors == []
+                pool.shutdown(wait=False)
             assert max_concurrent == 1
             assert mock_client.connect.call_count == 1
             assert cxn.is_connected is True
@@ -841,19 +835,11 @@ class Connection_:
                 cxn.open()
             assert cxn.is_connected is False
 
-            errors = []
-
-            def retry():
-                try:
-                    cxn.open()
-                except Exception as exc:
-                    errors.append(exc)
-
-            t = threading.Thread(target=retry)
-            t.start()
-            t.join(timeout=5)
-            assert not t.is_alive()
-            assert errors == []
+            pool = ThreadPoolExecutor(max_workers=1)
+            try:
+                pool.submit(cxn.open).result(timeout=5)
+            finally:
+                pool.shutdown(wait=False)
             assert cxn.is_connected is True
             assert mock_client.connect.call_count == 2
 
