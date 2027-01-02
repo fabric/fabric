@@ -619,62 +619,65 @@ class Connection(Context):
             of always returning the implicit ``None``.
         """
         with self._open_lock:
-            # Short-circuit
-            if self.is_connected:
-                return
-            err = "Refusing to be ambiguous: connect() kwarg '{}' was given both via regular arg and via connect_kwargs!"  # noqa
-            # These may not be given, period
-            for key in """
-                hostname
-                port
-                username
-            """.split():
-                if key in self.connect_kwargs:
-                    raise ValueError(err.format(key))
-            # These may be given one way or the other, but not both
-            if (
-                "timeout" in self.connect_kwargs
-                and self.connect_timeout is not None
-            ):
-                raise ValueError(err.format("timeout"))
-            # No conflicts -> merge 'em together
-            kwargs = dict(
-                self.connect_kwargs,
-                username=self.user,
-                hostname=self.host,
-                port=self.port,
-            )
-            if self.gateway:
-                kwargs["sock"] = self.open_gateway()
-            if self.connect_timeout:
-                kwargs["timeout"] = self.connect_timeout
-            # Strip out empty defaults for less noisy debugging
-            if "key_filename" in kwargs and not kwargs["key_filename"]:
-                del kwargs["key_filename"]
-            auth_strategy_class = self.authentication.strategy_class
-            if auth_strategy_class is not None:
-                # Pop connect_kwargs related to auth to avoid giving Paramiko
-                # conflicting signals.
-                for key in (
-                    "allow_agent",
-                    "key_filename",
-                    "look_for_keys",
-                    "passphrase",
-                    "password",
-                    "pkey",
-                    "username",
-                ):
-                    kwargs.pop(key, None)
+            return self._open()
 
-                kwargs["auth_strategy"] = auth_strategy_class(
-                    ssh_config=self.ssh_config,
-                    fabric_config=self.config,
-                    username=self.user,
-                )
-            # Actually connect!
-            result = self.client.connect(**kwargs)
-            self.transport = self.client.get_transport()
-            return result
+    def _open(self):
+        # Short-circuit
+        if self.is_connected:
+            return
+        err = "Refusing to be ambiguous: connect() kwarg '{}' was given both via regular arg and via connect_kwargs!"  # noqa
+        # These may not be given, period
+        for key in """
+            hostname
+            port
+            username
+        """.split():
+            if key in self.connect_kwargs:
+                raise ValueError(err.format(key))
+        # These may be given one way or the other, but not both
+        if (
+            "timeout" in self.connect_kwargs
+            and self.connect_timeout is not None
+        ):
+            raise ValueError(err.format("timeout"))
+        # No conflicts -> merge 'em together
+        kwargs = dict(
+            self.connect_kwargs,
+            username=self.user,
+            hostname=self.host,
+            port=self.port,
+        )
+        if self.gateway:
+            kwargs["sock"] = self.open_gateway()
+        if self.connect_timeout:
+            kwargs["timeout"] = self.connect_timeout
+        # Strip out empty defaults for less noisy debugging
+        if "key_filename" in kwargs and not kwargs["key_filename"]:
+            del kwargs["key_filename"]
+        auth_strategy_class = self.authentication.strategy_class
+        if auth_strategy_class is not None:
+            # Pop connect_kwargs related to auth to avoid giving Paramiko
+            # conflicting signals.
+            for key in (
+                "allow_agent",
+                "key_filename",
+                "look_for_keys",
+                "passphrase",
+                "password",
+                "pkey",
+                "username",
+            ):
+                kwargs.pop(key, None)
+
+            kwargs["auth_strategy"] = auth_strategy_class(
+                ssh_config=self.ssh_config,
+                fabric_config=self.config,
+                username=self.user,
+            )
+        # Actually connect!
+        result = self.client.connect(**kwargs)
+        self.transport = self.client.get_transport()
+        return result
 
     def open_gateway(self):
         """
