@@ -5,6 +5,7 @@ from io import StringIO
 import errno
 from os.path import join
 import socket
+import threading
 import time
 
 from unittest.mock import patch, Mock, call, ANY
@@ -771,6 +772,90 @@ class Connection_:
             # Expect result of that as sock arg to connect()
             sock_arg = client.connect.call_args[1]["sock"]
             assert sock_arg is moxy.return_value
+
+        @patch("fabric.connection.SSHClient")
+        def serializes_concurrent_open_calls(self, Client):
+            mock_client = Client.return_value
+            transport = Mock(active=True)
+            mock_client.get_transport.return_value = transport
+
+            entered = threading.Event()
+            release = threading.Event()
+            state_lock = threading.Lock()
+            active_connects = 0
+            max_concurrent = 0
+
+            def slow_connect(**kwargs):
+                nonlocal active_connects, max_concurrent
+                with state_lock:
+                    active_connects += 1
+                    max_concurrent = max(max_concurrent, active_connects)
+                entered.set()
+                release.wait(timeout=2)
+                with state_lock:
+                    active_connects -= 1
+
+            mock_client.connect.side_effect = slow_connect
+            cxn = Connection("host")
+            errors = []
+
+            t2_started = threading.Event()
+
+            def worker(signal=None):
+                try:
+                    if signal is not None:
+                        signal.set()
+                    cxn.open()
+                except Exception as exc:
+                    errors.append(exc)
+
+            t1 = threading.Thread(target=worker)
+            t2 = threading.Thread(target=worker, args=(t2_started,))
+            t1.start()
+            try:
+                assert entered.wait(timeout=2)
+                t2.start()
+                assert t2_started.wait(timeout=2)
+                time.sleep(0.02)
+            finally:
+                release.set()
+            t1.join(timeout=5)
+            t2.join(timeout=5)
+
+            assert not t1.is_alive()
+            assert not t2.is_alive()
+            assert errors == []
+            assert max_concurrent == 1
+            assert mock_client.connect.call_count == 1
+            assert cxn.is_connected is True
+
+        @patch("fabric.connection.SSHClient")
+        def releases_open_lock_when_connect_fails(self, Client):
+            mock_client = Client.return_value
+            transport = Mock(active=True)
+            mock_client.get_transport.return_value = transport
+            mock_client.connect.side_effect = [socket.error("boom"), None]
+
+            cxn = Connection("host")
+            with pytest.raises(socket.error):
+                cxn.open()
+            assert cxn.is_connected is False
+
+            errors = []
+
+            def retry():
+                try:
+                    cxn.open()
+                except Exception as exc:
+                    errors.append(exc)
+
+            t = threading.Thread(target=retry)
+            t.start()
+            t.join(timeout=5)
+            assert not t.is_alive()
+            assert errors == []
+            assert cxn.is_connected is True
+            assert mock_client.connect.call_count == 2
 
         # TODO: all the various connect-time options such as agent forwarding,
         # host acceptance policies, how to auth, etc etc. These are all aspects
