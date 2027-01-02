@@ -1,7 +1,7 @@
 import socket
 from contextlib import contextmanager
 from io import StringIO
-from threading import Event
+from threading import Event, RLock
 
 from decorator import decorator
 from invoke import Context
@@ -140,6 +140,7 @@ class Connection(Context):
     transport = None
     _sftp = None
     _agent_handler = None
+    _open_lock = None
 
     @classmethod
     def from_v1(cls, env, **kwargs):
@@ -468,6 +469,7 @@ class Connection(Context):
         #: A convenience handle onto the return value of
         #: ``self.client.get_transport()`` (after connection time).
         self.transport = None
+        self._open_lock = RLock()
 
         if inline_ssh_env is None:
             inline_ssh_env = self.config.inline_ssh_env
@@ -616,62 +618,63 @@ class Connection(Context):
             Now returns the inner Paramiko connect call's return value instead
             of always returning the implicit ``None``.
         """
-        # Short-circuit
-        if self.is_connected:
-            return
-        err = "Refusing to be ambiguous: connect() kwarg '{}' was given both via regular arg and via connect_kwargs!"  # noqa
-        # These may not be given, period
-        for key in """
-            hostname
-            port
-            username
-        """.split():
-            if key in self.connect_kwargs:
-                raise ValueError(err.format(key))
-        # These may be given one way or the other, but not both
-        if (
-            "timeout" in self.connect_kwargs
-            and self.connect_timeout is not None
-        ):
-            raise ValueError(err.format("timeout"))
-        # No conflicts -> merge 'em together
-        kwargs = dict(
-            self.connect_kwargs,
-            username=self.user,
-            hostname=self.host,
-            port=self.port,
-        )
-        if self.gateway:
-            kwargs["sock"] = self.open_gateway()
-        if self.connect_timeout:
-            kwargs["timeout"] = self.connect_timeout
-        # Strip out empty defaults for less noisy debugging
-        if "key_filename" in kwargs and not kwargs["key_filename"]:
-            del kwargs["key_filename"]
-        auth_strategy_class = self.authentication.strategy_class
-        if auth_strategy_class is not None:
-            # Pop connect_kwargs related to auth to avoid giving Paramiko
-            # conflicting signals.
-            for key in (
-                "allow_agent",
-                "key_filename",
-                "look_for_keys",
-                "passphrase",
-                "password",
-                "pkey",
-                "username",
+        with self._open_lock:
+            # Short-circuit
+            if self.is_connected:
+                return
+            err = "Refusing to be ambiguous: connect() kwarg '{}' was given both via regular arg and via connect_kwargs!"  # noqa
+            # These may not be given, period
+            for key in """
+                hostname
+                port
+                username
+            """.split():
+                if key in self.connect_kwargs:
+                    raise ValueError(err.format(key))
+            # These may be given one way or the other, but not both
+            if (
+                "timeout" in self.connect_kwargs
+                and self.connect_timeout is not None
             ):
-                kwargs.pop(key, None)
-
-            kwargs["auth_strategy"] = auth_strategy_class(
-                ssh_config=self.ssh_config,
-                fabric_config=self.config,
+                raise ValueError(err.format("timeout"))
+            # No conflicts -> merge 'em together
+            kwargs = dict(
+                self.connect_kwargs,
                 username=self.user,
+                hostname=self.host,
+                port=self.port,
             )
-        # Actually connect!
-        result = self.client.connect(**kwargs)
-        self.transport = self.client.get_transport()
-        return result
+            if self.gateway:
+                kwargs["sock"] = self.open_gateway()
+            if self.connect_timeout:
+                kwargs["timeout"] = self.connect_timeout
+            # Strip out empty defaults for less noisy debugging
+            if "key_filename" in kwargs and not kwargs["key_filename"]:
+                del kwargs["key_filename"]
+            auth_strategy_class = self.authentication.strategy_class
+            if auth_strategy_class is not None:
+                # Pop connect_kwargs related to auth to avoid giving Paramiko
+                # conflicting signals.
+                for key in (
+                    "allow_agent",
+                    "key_filename",
+                    "look_for_keys",
+                    "passphrase",
+                    "password",
+                    "pkey",
+                    "username",
+                ):
+                    kwargs.pop(key, None)
+
+                kwargs["auth_strategy"] = auth_strategy_class(
+                    ssh_config=self.ssh_config,
+                    fabric_config=self.config,
+                    username=self.user,
+                )
+            # Actually connect!
+            result = self.client.connect(**kwargs)
+            self.transport = self.client.get_transport()
+            return result
 
     def open_gateway(self):
         """
